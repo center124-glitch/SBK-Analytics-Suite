@@ -66,6 +66,12 @@
     if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     if (t === 'dark') document.documentElement.classList.add('dark');
   } catch (e) {}
+  /* (v4.7) สถานะแถบเมนูข้าง — ใส่คลาสก่อนวาดหน้าจอเช่นกัน
+     ถ้ารอจนสคริปต์หลักทำงาน ผู้ใช้ที่ซ่อนเมนูไว้จะเห็นเมนูโผล่เต็มแล้วค่อยเลื่อนหาย ทุกครั้งที่เปิด */
+  try {
+    var sb = localStorage.getItem('sbk.sidebar');
+    if (sb === 'rail' || sb === 'hidden') document.documentElement.classList.add('sb-' + sb);
+  } catch (e) {}
 })();
 </script>
 
@@ -1129,6 +1135,62 @@ table.tbl tfoot td{ font-weight:800; background:var(--surface-2); border-top:2px
             font-size:11px; line-height:1.65; color:var(--side-faint) }
 .side-foot b{ display:block; color:var(--side-text); font-weight:700 }
 
+/* ============================================================================
+   (v4.7) แถบเมนูข้าง 3 สถานะบนจอคอมพิวเตอร์ (กว้างกว่า 1024px)
+     full   = แสดงเต็ม 252px (ค่าเริ่มต้น)
+     rail   = ย่อเหลือแถบไอคอน 68px — ยังเห็นเมนูทุกหน้า แต่ได้พื้นที่กราฟเพิ่ม ~184px
+     hidden = ซ่อนทั้งหมด — เหมาะกับการเปิดค้างบนจอนำเสนอ/จอห้องประชุม
+   ใช้คลาสบน <html> แทน .sidebar เพราะ .main และแถบหัวต้องรู้สถานะด้วย
+   จอ ≤1024px ยังเป็น "ลิ้นชัก" เหมือนเดิมทุกประการ — กฎทั้งหมดจึงอยู่ใน min-width:1025px
+============================================================================ */
+.side-mini{ display:none }
+.side-toggle{ display:none }
+@media (min-width:1025px){
+  .sidebar{ transition:width .24s ease, flex-basis .24s ease }
+  .side-toggle{
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    margin:0 10px 8px; padding:7px 10px; border-radius:10px; border:1px solid rgba(255,255,255,.12);
+    background:rgba(255,255,255,.04); color:var(--side-text); font:inherit; font-size:11.5px; font-weight:600;
+    cursor:pointer; line-height:1.5; transition:background .15s, color .15s;
+  }
+  .side-toggle:hover{ background:rgba(255,255,255,.1); color:#fff }
+  .side-toggle svg{ width:16px; height:16px; flex:0 0 16px; transition:transform .24s ease }
+
+  /* ---- ย่อเหลือไอคอน ---- */
+  html.sb-rail .sidebar{ width:68px; flex-basis:68px }
+  html.sb-rail .side-head{ padding:14px 0 10px }
+  html.sb-rail .side-plate, html.sb-rail .side-title, html.sb-rail .side-sub{ display:none }
+  html.sb-rail .side-mini{ display:block; width:38px; height:38px; margin:0 auto; border-radius:11px;
+                           box-shadow:0 6px 16px -8px rgba(0,0,0,.7) }
+  html.sb-rail .side-rule{ width:30px; margin-top:10px }
+  /* ป้ายหมวด → เส้นคั่นบาง ๆ (ข้อความหมวดอ่านไม่ได้ในความกว้าง 68px) */
+  html.sb-rail .nav-sec{ font-size:0; padding:0; height:1px; margin:9px 16px; background:rgba(255,255,255,.12) }
+  /* ชื่อเมนูเป็น text node ตรง ๆ ซ่อนด้วย font-size:0 แล้วคงขนาดไอคอนไว้
+     (ไม่ห่อ <span> ใหม่ เพื่อไม่กระทบโค้ดส่วนอื่นที่อ่าน textContent ของเมนู) */
+  html.sb-rail .nav-item{ font-size:0; justify-content:center; gap:0; padding:10px 0; margin:2px 10px;
+                          width:48px; position:relative }
+  html.sb-rail .nav-item svg{ width:19px; height:19px; flex-basis:19px }
+  html.sb-rail .nav-item.active{ box-shadow:inset 3px 0 0 var(--p-coral) }
+  html.sb-rail .nav-badge{ position:absolute; top:5px; right:5px; margin:0; padding:0; width:8px; height:8px;
+                           font-size:0; border-radius:99px }
+  html.sb-rail .nav-badge:empty{ display:none }
+  html.sb-rail .side-foot{ display:none }
+  html.sb-rail .side-toggle{ font-size:0; gap:0; margin:0 10px 10px; padding:8px 0 }
+  html.sb-rail .side-toggle svg{ transform:rotate(180deg) }
+
+  /* ---- ซ่อนทั้งหมด ---- */
+  html.sb-hidden .sidebar{ width:0; flex-basis:0; overflow:hidden; border-right:0 }
+  html.sb-hidden .topbar-logo{ display:block }   /* แถบข้างหายไป โลโก้ต้องย้ายมาอยู่บนแถบหัวแทน */
+}
+/* ป้ายชื่อเมนูตอนชี้เมาส์ในโหมดไอคอน — วางแบบ fixed เพราะรายการเมนูอยู่ในกล่องที่เลื่อนได้
+   tooltip แบบ absolute จะถูกตัดขอบทิ้ง */
+.sb-tip{ position:fixed; z-index:80; pointer-events:none; padding:5px 10px; border-radius:8px;
+         background:#11241C; color:#fff; font-size:12px; font-weight:600; line-height:1.5; white-space:nowrap;
+         box-shadow:0 8px 20px -8px rgba(0,0,0,.6); opacity:0; transform:translateX(-4px);
+         transition:opacity .12s, transform .12s }
+.sb-tip.on{ opacity:1; transform:none }
+@media (prefers-reduced-motion:reduce){ .sidebar, .side-toggle svg, .sb-tip{ transition:none !important } }
+
 .view{ display:none }
 .view.on{ display:block; animation:fade .22s ease }
 @keyframes fade{ from{ opacity:0; transform:translateY(6px) } to{ opacity:1; transform:none } }
@@ -1510,6 +1572,7 @@ table.tbl th[aria-sort="descending"]::after{ content:'\25BC'; opacity:1; color:v
 <aside class="sidebar" id="sidebar">
   <div class="side-head">
     <div class="side-plate"><img id="sideLogo" alt="Seacon Bangkae"></div>
+    <img class="side-mini" id="sideMini" alt="SBK Analytics Suite">
     <div class="side-title">SBK Analytics Suite</div>
     <div class="side-sub">ระบบวิเคราะห์ยอดเข้า–ออกศูนย์การค้า</div>
     <div class="brand-rule side-rule"></div>
@@ -1563,6 +1626,10 @@ table.tbl th[aria-sort="descending"]::after{ content:'\25BC'; opacity:1; color:v
     </button>
   </nav>
 
+  <button type="button" class="side-toggle no-print" id="btnRail" title="ย่อเมนูเหลือไอคอน (แป้นลัด [ )" aria-label="ย่อเมนูเหลือไอคอน">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+    <span id="btnRailText">ย่อเมนู</span>
+  </button>
   <div class="side-foot">
     <b>ฝ่ายบริการทั่วไป</b>
     <span id="footStat">ยังไม่ได้โหลดข้อมูล</span>
@@ -1575,7 +1642,7 @@ table.tbl th[aria-sort="descending"]::after{ content:'\25BC'; opacity:1; color:v
   <!-- Topbar -->
   <header class="topbar sticky top-0 z-30 flex items-center gap-3 px-4 md:px-6 py-3 border-b backdrop-blur"
           style="border-color:var(--line);background:color-mix(in srgb,var(--bg) 82%,transparent)">
-    <button class="btn btn-ic btn-ghost lg:hidden" id="btnMenu" aria-label="เปิดเมนู">
+    <button class="btn btn-ic btn-ghost" id="btnMenu" aria-label="เปิด/ปิดเมนู" title="เปิด/ปิดเมนู (แป้นลัด m)" aria-controls="sidebar" aria-expanded="true">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
     </button>
 
@@ -1770,7 +1837,7 @@ table.tbl th[aria-sort="descending"]::after{ content:'\25BC'; opacity:1; color:v
    ส่วนที่ 1 · ค่าคงที่ และเครื่องมือพื้นฐาน
 ============================================================================ */
 
-var APP_VERSION = '4.6';
+var APP_VERSION = '4.7';
 
 /* โลโก้ Seacon Bangkae ฝังเป็น data URL — ไฟล์เดียวจบ ไม่ต้องแนบรูปแยก
    มี 2 ชุด: ชุดสีเดิมสำหรับพื้นสว่าง/รายงาน และชุดตัวอักษรสีขาวสำหรับพื้นมืด */
@@ -9653,7 +9720,62 @@ function buildReportPages(days){
     return '<tr><td style="padding:5px 8px;border-bottom:1px solid #F5E0D6;font-weight:700;white-space:nowrap;vertical-align:top">'+t+'</td>'
          + '<td style="padding:5px 8px;border-bottom:1px solid #F5E0D6;color:#34463C">'+d+'</td></tr>';
   }
-  var p5 = a4Page('นิยามตัวชี้วัด วิธีคำนวณ และขอบเขตข้อมูล', period,
+  /* (v4.7) ตารางสรุปตัวชี้วัดหลักแบบทางการ — ผู้บริหารอ่านตัวเลขทุกตัวเทียบช่วงก่อนหน้าได้ในตารางเดียว
+     ใช้ค่าเฉลี่ยต่อวันเทียบกันเสมอ (สองช่วงมีจำนวนวันไม่เท่ากันได้ เช่น ก.พ. กับ มี.ค.)
+     ช่วงเทียบไม่มีข้อมูล → แสดง "—" ไม่ใช่ 0% หรือ +100% ซึ่งจะชวนให้เข้าใจผิด */
+  function kpiRows(){
+    var ratioC = safeDiv(cur.custIn, cur.carIn), ratioP = safeDiv(prev.custIn, prev.carIn);
+    var items = [
+      { l:'ลูกค้าเข้า',              u:'คน', t:cur.custIn,  a:safeDiv(cur.custIn,cur.n),  b:safeDiv(prev.custIn,prev.n) },
+      { l:'ลูกค้าออก',              u:'คน', t:cur.custOut, a:safeDiv(cur.custOut,cur.n), b:safeDiv(prev.custOut,prev.n) },
+      { l:'รถยนต์เข้า (24 ชม.)',     u:'คัน', t:cur.carIn,   a:safeDiv(cur.carIn,cur.n),   b:safeDiv(prev.carIn,prev.n) },
+      { l:'รถยนต์ออก (24 ชม.)',      u:'คัน', t:cur.carOut,  a:safeDiv(cur.carOut,cur.n),  b:safeDiv(prev.carOut,prev.n) },
+      { l:'รถจักรยานยนต์',          u:'ครั้ง', t:cur.moto,    a:safeDiv(cur.moto,cur.n),    b:safeDiv(prev.moto,prev.n) },
+      { l:'แท็กซี่',                 u:'ครั้ง', t:cur.taxi,    a:safeDiv(cur.taxi,cur.n),    b:safeDiv(prev.taxi,prev.n) },
+      { l:'เดลิเวอรี่',               u:'ครั้ง', t:cur.deli,    a:safeDiv(cur.deli,cur.n),    b:safeDiv(prev.deli,prev.n) }
+    ];
+    var td = 'padding:4px 8px;border-bottom:1px solid #F5E0D6;text-align:right;white-space:nowrap';
+    var rows = items.map(function(x, i){
+      var has = prev && prev.n > 0;
+      var ch = has ? pctChange(x.a, x.b) : NaN;
+      var chTxt = Number.isFinite(ch) ? (ch>=0?'+':'−') + fmt1(Math.abs(ch)) + '%' : '—';
+      var chCol = !Number.isFinite(ch) ? '#8A9A90' : ch >= 0 ? '#008960' : '#C42A46';
+      return '<tr style="background:'+(i%2?'#fffaf6':'#fff')+'">'
+        + '<td style="padding:4px 8px;border-bottom:1px solid #F5E0D6;font-weight:700">'+(i+1)+'. '+x.l+'</td>'
+        + '<td style="'+td+'">'+fmt(x.t)+'</td>'
+        + '<td style="'+td+';font-weight:700;color:#11241C">'+fmt(x.a)+'</td>'
+        + '<td style="'+td+'">'+(has ? fmt(x.b) : '—')+'</td>'
+        + '<td style="'+td+';font-weight:700;color:'+chCol+'">'+chTxt+'</td>'
+        + '<td style="'+td+';text-align:center;color:#54685C">'+x.u+'</td></tr>';
+    }).join('');
+    var chR = (prev && prev.n > 0) ? pctChange(ratioC, ratioP) : NaN;
+    rows += '<tr><td style="padding:4px 8px;font-weight:700">8. ลูกค้าต่อรถยนต์ 1 คัน</td>'
+         + '<td style="'+td+';border:0">—</td>'
+         + '<td style="'+td+';border:0;font-weight:700;color:#11241C">'+(cur.carIn ? fmt1(ratioC) : '—')+'</td>'
+         + '<td style="'+td+';border:0">'+(prev && prev.carIn ? fmt1(ratioP) : '—')+'</td>'
+         + '<td style="'+td+';border:0;font-weight:700;color:'+(!Number.isFinite(chR)?'#8A9A90':chR>=0?'#008960':'#C42A46')+'">'
+         +   (Number.isFinite(chR) ? (chR>=0?'+':'−') + fmt1(Math.abs(chR)) + '%' : '—') + '</td>'
+         + '<td style="'+td+';border:0;text-align:center;color:#54685C">คน/คัน</td></tr>';
+    var th = 'padding:6px 8px;text-align:right;font-weight:800;color:#fff;white-space:nowrap';
+    return '<table style="width:100%;border-collapse:collapse;font-size:9.8px;line-height:1.55">'
+      + '<thead><tr style="background:#00694A">'
+      +   '<th style="'+th+';text-align:left;border-radius:6px 0 0 0">ตัวชี้วัด</th>'
+      +   '<th style="'+th+'">ยอดรวมช่วงนี้</th>'
+      +   '<th style="'+th+'">เฉลี่ย/วัน ช่วงนี้<br><span style="font-weight:500;font-size:8.5px">'+fmt(cur.n)+' วัน</span></th>'
+      +   '<th style="'+th+'">เฉลี่ย/วัน ช่วงเทียบ<br><span style="font-weight:500;font-size:8.5px">'+(prev && prev.n ? fmt(prev.n)+' วัน' : 'ไม่มีข้อมูล')+'</span></th>'
+      +   '<th style="'+th+'">เปลี่ยนแปลง</th>'
+      +   '<th style="'+th+';text-align:center;border-radius:0 6px 0 0">หน่วย</th>'
+      + '</tr></thead><tbody>' + rows + '</tbody></table>'
+      + '<div style="margin-top:6px;font-size:9px;color:#54685C;line-height:1.6">'
+      + 'หมายเหตุ: ลูกค้าเข้า–ออกเป็นไปตามตัวกรองชั้นที่เลือก · ยานพาหนะเป็นยอดทั้งศูนย์ · '
+      + 'เปลี่ยนแปลง = (เฉลี่ย/วัน ช่วงนี้ − ช่วงเทียบ) ÷ ช่วงเทียบ × 100 · ช่วงเทียบระบุไว้ที่หัวกระดาษ</div>';
+  }
+
+  var p5 = a4Page('ตารางสรุปตัวชี้วัด นิยาม และขอบเขตข้อมูล', period,
+      '<div style="margin-bottom:14px">'
+    +   a4Box('ตารางสรุปตัวชี้วัดหลัก เทียบกับช่วงก่อนหน้า', kpiRows())
+    + '</div>'
+    + 
       '<div style="display:grid;grid-template-columns:1.35fr 1fr;gap:14px">'
     +   a4Box('นิยามและวิธีคำนวณ',
           '<table style="width:100%;border-collapse:collapse;font-size:9.5px;line-height:1.6">'
@@ -11073,6 +11195,126 @@ function renderAll(){
 function openSidebar(){ $('sidebar').classList.add('open'); $('sideMask').classList.add('on'); }
 function closeSidebar(){ $('sidebar').classList.remove('open'); $('sideMask').classList.remove('on'); }
 
+/* ---------------------------------------------------------------------------
+   (v4.7) สถานะแถบเมนูข้างบนจอคอมพิวเตอร์: 'full' | 'rail' | 'hidden'
+   จำค่าไว้ในเครื่อง เพราะคนที่ชอบย่อเมนูจะชอบแบบนั้นทุกครั้งที่เปิด
+   อ่าน/เขียน localStorage ใน try เสมอ — โหมดส่วนตัวหรือหน้าพรีวิวจะโยน error
+--------------------------------------------------------------------------- */
+var SB_MODES = ['full','rail','hidden'];
+var SB_MODE = 'full';
+var SB_LAST_SHOWN = 'full';   // ไว้คืนค่าเดิมเมื่อกด "แสดงเมนู" หลังจากซ่อน (rail หรือ full)
+
+function isDesktopLayout(){ return window.matchMedia ? matchMedia('(min-width:1025px)').matches : window.innerWidth > 1024; }
+
+function setSidebarMode(mode, silent){
+  if(SB_MODES.indexOf(mode) < 0) mode = 'full';
+  SB_MODE = mode;
+  if(mode !== 'hidden'){ SB_LAST_SHOWN = mode; try{ localStorage.setItem('sbk.sidebarLast', mode); }catch(e){} }
+  var h = document.documentElement;
+  h.classList.toggle('sb-rail', mode === 'rail');
+  h.classList.toggle('sb-hidden', mode === 'hidden');
+  try{ localStorage.setItem('sbk.sidebar', mode); }catch(e){}
+  syncSidebarControls();
+  hideSbTip();
+  /* กราฟ Chart.js ปรับขนาดเองเมื่อกล่องเปลี่ยนขนาด แต่ระหว่างที่แถบข้างกำลังเลื่อน
+     มันจะวัดหลายครั้งจนกระตุก — ยิง resize ซ้ำหลังแอนิเมชันจบเพื่อให้ได้ขนาดสุดท้ายที่ถูกต้อง */
+  setTimeout(function(){ try{ window.dispatchEvent(new Event('resize')); }catch(e){} }, 280);
+  if(!silent){
+    toast(mode === 'rail' ? 'ย่อเมนูเหลือไอคอนแล้ว — ชี้ที่ไอคอนเพื่อดูชื่อเมนู'
+        : mode === 'hidden' ? 'ซ่อนเมนูแล้ว — กดปุ่ม ☰ มุมซ้ายบน หรือแป้น m เพื่อแสดงอีกครั้ง'
+        : 'แสดงเมนูเต็มแล้ว', 'info', 3200);
+  }
+}
+
+function syncSidebarControls(){
+  var desk = isDesktopLayout();
+  var open = desk ? SB_MODE !== 'hidden' : $('sidebar').classList.contains('open');
+  var bm = $('btnMenu');
+  if(bm){
+    bm.setAttribute('aria-expanded', String(open));
+    var lbl = desk ? (SB_MODE === 'hidden' ? 'แสดงเมนู (แป้นลัด m)' : 'ซ่อนเมนู (แป้นลัด m)') : 'เปิดเมนู';
+    bm.title = lbl; bm.setAttribute('aria-label', lbl);
+  }
+  var br = $('btnRail');
+  if(br){
+    var rail = SB_MODE === 'rail';
+    var t = rail ? 'ขยายเมนู' : 'ย่อเมนู';
+    br.title = (rail ? 'ขยายเมนูเต็ม' : 'ย่อเมนูเหลือไอคอน') + ' (แป้นลัด [ )';
+    br.setAttribute('aria-label', br.title);
+    if($('btnRailText')) $('btnRailText').textContent = t;
+  }
+}
+
+/* ปุ่ม ☰ — จอคอมพิวเตอร์: ซ่อน/แสดงแถบข้าง · จอเล็ก: เปิดลิ้นชักเหมือนเดิม */
+function toggleSidebar(){
+  if(!isDesktopLayout()){
+    if($('sidebar').classList.contains('open')) closeSidebar(); else openSidebar();
+    syncSidebarControls();
+    return;
+  }
+  setSidebarMode(SB_MODE === 'hidden' ? (SB_LAST_SHOWN || 'full') : 'hidden');
+}
+function toggleRail(){
+  if(!isDesktopLayout()) return;           // โหมดไอคอนไม่มีความหมายบนลิ้นชักมือถือ
+  setSidebarMode(SB_MODE === 'rail' ? 'full' : 'rail');
+}
+
+/* ป้ายชื่อเมนูตอนชี้เมาส์ (เฉพาะโหมดไอคอน) */
+var SB_TIP = null;
+function hideSbTip(){ if(SB_TIP) SB_TIP.classList.remove('on'); }
+function showSbTip(el){
+  if(SB_MODE !== 'rail' || !isDesktopLayout()) return;
+  var txt = el.getAttribute('data-tip') || ''; if(!txt) return;
+  if(!SB_TIP){ SB_TIP = document.createElement('div'); SB_TIP.className = 'sb-tip'; SB_TIP.setAttribute('role','tooltip'); document.body.appendChild(SB_TIP); }
+  SB_TIP.textContent = txt;
+  var r = el.getBoundingClientRect();
+  SB_TIP.style.left = Math.round(r.right + 10) + 'px';
+  SB_TIP.style.top  = Math.round(r.top + r.height/2 - 14) + 'px';
+  SB_TIP.classList.add('on');
+}
+
+function initSidebarMode(){
+  /* ชื่อเมนูเก็บไว้ใน data-tip และ aria-label ก่อนซ่อนข้อความ
+     — โหมดไอคอนซ่อนข้อความด้วย font-size:0 ผู้ใช้ screen reader ยังต้องได้ยินชื่อเมนู */
+  document.querySelectorAll('.nav-item').forEach(function(n){
+    var name = '';
+    n.childNodes.forEach(function(c){ if(c.nodeType === 3) name += c.textContent; });
+    name = name.replace(/\s+/g,' ').trim();
+    if(!name) return;
+    n.setAttribute('data-tip', name);
+    n.setAttribute('aria-label', name);
+    n.addEventListener('mouseenter', function(){ showSbTip(n); });
+    n.addEventListener('mouseleave', hideSbTip);
+    n.addEventListener('focus', function(){ showSbTip(n); });
+    n.addEventListener('blur', hideSbTip);
+  });
+  var bt = $('btnRail');
+  if(bt){
+    bt.setAttribute('data-tip','ขยายเมนู');
+    bt.addEventListener('mouseenter', function(){ bt.setAttribute('data-tip', SB_MODE==='rail'?'ขยายเมนู':'ย่อเมนู'); showSbTip(bt); });
+    bt.addEventListener('mouseleave', hideSbTip);
+  }
+  if($('sideMini')){ try{ $('sideMini').src = APP_ICON_192; }catch(e){} }
+  $('sideNav') && $('sideNav').addEventListener('scroll', hideSbTip, { passive:true });
+
+  var saved = 'full';
+  try{ saved = localStorage.getItem('sbk.sidebar') || 'full'; }catch(e){}
+  if(SB_MODES.indexOf(saved) < 0) saved = 'full';
+  if(saved === 'hidden'){
+    /* ซ่อนไว้แล้วต้องรู้ว่าก่อนซ่อนเป็นแบบไหน จะได้คืนค่าเดิมได้ */
+    var last = 'full'; try{ last = localStorage.getItem('sbk.sidebarLast') || 'full'; }catch(e){}
+    SB_LAST_SHOWN = last === 'rail' ? 'rail' : 'full';
+  }
+  setSidebarMode(saved, true);
+
+  /* หมุนจอ/ย่อหน้าต่างข้ามเบรกพอยต์ — ปิดลิ้นชักที่ค้างอยู่และอัปเดตป้ายปุ่ม */
+  if(window.matchMedia){
+    var mq = matchMedia('(min-width:1025px)');
+    var onMq = function(){ closeSidebar(); hideSbTip(); syncSidebarControls(); };
+    if(mq.addEventListener) mq.addEventListener('change', onMq); else if(mq.addListener) mq.addListener(onMq);
+  }
+}
+
 
 /* ============================================================================
    ส่วนที่ 29 · เหตุการณ์ต่าง ๆ
@@ -11081,8 +11323,10 @@ function bindEvents(){
   document.querySelectorAll('.nav-item[data-view]').forEach(function(n){
     n.onclick = function(){ goView(n.dataset.view); };
   });
-  $('btnMenu').onclick = openSidebar;
-  $('sideMask').onclick = closeSidebar;
+  $('btnMenu').onclick = toggleSidebar;
+  $('sideMask').onclick = function(){ closeSidebar(); syncSidebarControls(); };
+  if($('btnRail')) $('btnRail').onclick = toggleRail;
+  try{ initSidebarMode(); }catch(e){ console.warn('ตั้งค่าแถบเมนูไม่สำเร็จ', e); }
   $('modalMask').onclick = function(e){ if(e.target===$('modalMask')) closeModal(); };
 
   $('btnTheme').onclick = function(){
@@ -11160,6 +11404,9 @@ function bindEvents(){
     }
     if(e.key==='r' && !e.ctrlKey && !e.metaKey){ loadData(false); }
     if(e.key==='f'){ $('btnFilter').click(); }
+    /* (v4.7) m = ซ่อน/แสดงเมนู · [ = ย่อ/ขยายเมนูเหลือไอคอน */
+    if((e.key==='m' || e.key==='M') && !e.ctrlKey && !e.metaKey && !e.altKey){ toggleSidebar(); }
+    if(e.key==='[' && !e.ctrlKey && !e.metaKey && !e.altKey){ toggleRail(); }
     /* แป้นลัดต้องตรงกับลำดับที่เห็นในเมนูจริง ไม่ใช่ลำดับใน VIEW_META
        ซึ่งตั้งแต่ยุบเมนูแล้วไม่ตรงกันอีกต่อไป */
     var idx = parseInt(e.key,10);
