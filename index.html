@@ -571,11 +571,25 @@ table.tbl tfoot td{ font-weight:800; background:var(--surface-2); border-top:2px
 .toast{
   display:flex; gap:10px; align-items:flex-start; padding:11px 14px; border-radius:13px;
   background:var(--surface); border:1px solid var(--line); box-shadow:0 12px 40px -12px rgba(15,23,42,.45);
-  font-size:13px; animation:tin .22s cubic-bezier(.2,.9,.3,1);
+  font-size:13px; animation:tin .46s cubic-bezier(.34,1.56,.64,1);
+  position:relative; overflow:hidden; padding-right:34px;
 }
-@keyframes tin{ from{ transform:translateY(14px); opacity:0 } to{ transform:none; opacity:1 } }
-.toast.out{ animation:tout .2s forwards }
-@keyframes tout{ to{ transform:translateY(10px); opacity:0 } }
+/* (v4.8) เลื่อนเข้าจากขวาแบบสปริงเบา ๆ · ออกด้วยการเลื่อนกลับ + ยุบความสูง
+   ข้อความถัดไปจะได้ไหลขึ้นมาแทนที่แบบนุ่ม ไม่กระโดด */
+@keyframes tin{ 0%{ transform:translateX(36px) scale(.96); opacity:0 } 100%{ transform:none; opacity:1 } }
+.toast.out{ animation:tout .28s cubic-bezier(.4,0,1,1) forwards }
+@keyframes tout{ to{ transform:translateX(30px); opacity:0 } }
+/* ปุ่มปิด + แถบนับเวลาถอยหลัง (หยุดนับเมื่อชี้เมาส์ค้างไว้อ่าน) */
+.toast .tx{ position:absolute; top:7px; right:7px; width:22px; height:22px; border:0; border-radius:7px;
+            background:transparent; color:var(--muted); font-size:15px; line-height:1; cursor:pointer;
+            display:grid; place-items:center; transition:background .15s, color .15s }
+.toast .tx:hover{ background:var(--surface-2); color:var(--text) }
+.toast .tbar{ position:absolute; left:0; bottom:0; height:3px; width:100%; transform-origin:left center;
+              animation:tbar var(--tdur,4000ms) linear forwards; opacity:.7 }
+.toast.paused .tbar{ animation-play-state:paused }
+@keyframes tbar{ from{ transform:scaleX(1) } to{ transform:scaleX(0) } }
+.toast.ok .tbar{ background:var(--ok) } .toast.err .tbar{ background:var(--err) }
+.toast.warn .tbar{ background:var(--warn) } .toast.info .tbar{ background:var(--accent) }
 .toast .ti{ width:20px; height:20px; flex:0 0 20px; border-radius:7px; display:grid; place-items:center;
             font-size:12px; color:#fff; margin-top:1px }
 .toast.ok  .ti{ background:var(--ok) }
@@ -1192,8 +1206,8 @@ table.tbl tfoot td{ font-weight:800; background:var(--surface-2); border-top:2px
 @media (prefers-reduced-motion:reduce){ .sidebar, .side-toggle svg, .sb-tip{ transition:none !important } }
 
 .view{ display:none }
-.view.on{ display:block; animation:fade .22s ease }
-@keyframes fade{ from{ opacity:0; transform:translateY(6px) } to{ opacity:1; transform:none } }
+.view.on{ display:block; animation:fade .3s cubic-bezier(.16,1,.3,1) }
+@keyframes fade{ from{ opacity:0 } to{ opacity:1 } }
 
 /* ---------------- ตัวเลือกประตูแบบดรอปดาวน์ ----------------
    เดิมเป็นปุ่มชิปเรียงกันทุกประตู ซึ่งกินพื้นที่ครึ่งจอเมื่อมี 30 ประตู
@@ -1504,6 +1518,96 @@ table.tbl th[data-k]::after{
 table.tbl th[aria-sort="ascending"]::after { content:'\25B2'; opacity:1; color:var(--brand) }
 table.tbl th[aria-sort="descending"]::after{ content:'\25BC'; opacity:1; color:var(--brand) }
 
+
+/* ============================================================================
+   (v4.8) ชุดอนิเมชันและ micro-interaction
+   หลักคิด: เคลื่อนไหว "เพื่อบอกอะไรบางอย่าง" เท่านั้น — การ์ดโผล่ตามลำดับการอ่าน
+   ตัวเลขนับขึ้นให้รู้ว่าเพิ่งอัปเดต กราฟวาดตามแกนเวลา · ทุกอย่างจบใน < 1 วินาที
+   และไม่มีอะไรเปลี่ยน "ค่าสุดท้าย" ที่แสดง (ทดสอบเทียบข้อความทุกหน้ากับรุ่นก่อนตรงกันทุกตัวอักษร)
+============================================================================ */
+:root{ --ease-out:cubic-bezier(.16,1,.3,1); --ease-spring:cubic-bezier(.34,1.56,.64,1) }
+
+/* ---- 1. การ์ดโผล่ทีละใบเมื่อเลื่อนมาถึง ----
+   ถอดคลาสออกทันทีหลังจบ เพื่อคืน transition เดิมของ .kpi:hover (ยกตัว .18s) */
+.rv{ opacity:0; transform:translateY(18px) scale(.985) }
+.rv.rv-in{ opacity:1; transform:none;
+           transition:opacity .55s var(--ease-out) var(--rvd,0ms), transform .7s var(--ease-out) var(--rvd,0ms) }
+
+/* ---- 2. การ์ดเนื้อหา: ขอบและเงาตอบสนองเมื่อชี้ ---- */
+.card{ transition:box-shadow .28s ease, border-color .28s ease }
+@media (hover:hover){
+  .card:hover{ border-color:color-mix(in srgb, var(--brand,#00694A) 26%, var(--line));
+               box-shadow:var(--shadow), 0 18px 40px -28px rgba(0,105,74,.55) }
+  html.dark .card:hover{ box-shadow:var(--shadow), 0 18px 40px -26px rgba(0,0,0,.9) }
+}
+/* ตัวเลข KPI เพิ่งนับเสร็จ — ป้าย ▲▼ เด้งเข้ามาตามหลัง */
+.kpi .kd{ display:inline-block }
+.kpi.kpi-pop .kd{ animation:kdPop .5s var(--ease-spring) }
+@keyframes kdPop{ 0%{ transform:scale(.6); opacity:0 } 100%{ transform:none; opacity:1 } }
+
+/* ---- 3. ปุ่ม ---- */
+.btn{ transition:background .18s, border-color .18s, transform .12s var(--ease-out), box-shadow .22s, filter .18s }
+.btn:active:not(:disabled){ transform:translateY(1px) scale(.98) }
+@media (hover:hover){
+  .btn-primary:hover:not(:disabled){ transform:translateY(-1px);
+     box-shadow:0 10px 22px -10px rgba(0,105,74,.85) }
+  html.dark .btn-primary:hover:not(:disabled){ box-shadow:0 10px 24px -10px rgba(79,209,165,.8) }
+}
+
+/* ---- 4. ปุ่มตัวเลือกแบบกลุ่ม (.seg) — แถบไฮไลต์เลื่อนไปหาตัวที่เลือก ----
+   สร้าง .seg-pill หนึ่งชิ้นต่อกลุ่ม วางหลังปุ่ม แล้วเลื่อนด้วย transform
+   กลุ่มไหนยังไม่ถูกผูก (ไม่มี .has-pill) ยังใช้พื้นสีบนปุ่มแบบเดิมทุกประการ */
+.seg{ position:relative }
+.seg button{ position:relative; z-index:1; transition:color .22s ease, background .22s ease, transform .12s }
+.seg button:active{ transform:scale(.96) }
+.seg-pill{ position:absolute; top:3px; left:0; height:calc(100% - 6px); z-index:0; border-radius:8px; pointer-events:none;
+           background:linear-gradient(135deg,#00694A,#8A6100); box-shadow:0 4px 10px -5px rgba(0,105,74,.7);
+           transition:transform .42s var(--ease-out), width .42s var(--ease-out); will-change:transform }
+html.dark .seg-pill{ background:linear-gradient(135deg,#4FD1A5,#EBB400); box-shadow:0 4px 12px -5px rgba(79,209,165,.6) }
+.seg.has-pill button.on{ background:transparent !important; box-shadow:none !important }
+
+/* ---- 5. เมนูข้าง ---- */
+.nav-item{ transition:background .2s, color .2s, box-shadow .25s var(--ease-out) }
+.nav-item > svg{ transition:transform .25s var(--ease-spring), opacity .2s }
+@media (hover:hover){ .nav-item:hover > svg{ transform:translateX(-2px) scale(1.08) } }
+.nav-item.active > svg{ animation:navPop .45s var(--ease-spring) }
+@keyframes navPop{ 0%{ transform:scale(.7) } 100%{ transform:none } }
+
+/* ---- 6. แถบหัว: เงาเมื่อเลื่อน + เส้นบอกตำแหน่งการอ่าน ---- */
+.topbar{ transition:box-shadow .25s ease }
+.topbar.is-scrolled{ box-shadow:0 10px 26px -18px rgba(6,56,42,.55) }
+html.dark .topbar.is-scrolled{ box-shadow:0 10px 26px -14px rgba(0,0,0,.9) }
+#scrollProg{ position:absolute; left:0; right:0; bottom:-1px; height:2px; pointer-events:none;
+             transform-origin:left center; transform:scaleX(0); opacity:0; transition:opacity .25s;
+             background:linear-gradient(90deg,var(--c-emerald,#00A676),var(--c-gold,#EBB400) 50%,var(--c-rose,#FF4D79)) }
+.topbar.is-scrolled #scrollProg{ opacity:1 }
+
+/* ---- 7. โครงร่างระหว่างโหลดครั้งแรก (แทนหน้าว่าง) ---- */
+#skelBoard{ display:none }
+html.first-load #skelBoard{ display:block }
+html.first-load #noData, html.first-load .view, html.first-load #groupTabs{ display:none !important }
+.sk-grid{ display:grid; gap:14px; grid-template-columns:repeat(4,minmax(0,1fr)) }
+@media (max-width:1024px){ .sk-grid{ grid-template-columns:repeat(2,minmax(0,1fr)) } }
+.sk-kpi{ height:118px; border-radius:16px }
+.sk-chart{ height:300px; border-radius:16px; margin-top:16px }
+.sk-note{ text-align:center; color:var(--muted); font-size:12.5px; margin-top:14px }
+
+/* ---- 8. แผงตัวกรองเลื่อนลงแทนการโผล่ทันที ---- */
+#filterBar:not(.hidden){ animation:fbIn .32s var(--ease-out) }
+@keyframes fbIn{ from{ opacity:0; transform:translateY(-8px) } to{ opacity:1; transform:none } }
+.modal-mask.on{ animation:mIn .22s ease }
+.modal-mask.on .modal{ animation:mBox .38s var(--ease-spring) }
+@keyframes mIn{ from{ opacity:0 } to{ opacity:1 } }
+@keyframes mBox{ from{ opacity:0; transform:translateY(14px) scale(.97) } to{ opacity:1; transform:none } }
+
+/* ---- 9. พิมพ์ / ส่งออก / ลดการเคลื่อนไหว: แสดงทุกอย่างทันที ---- */
+@media print{ .rv{ opacity:1 !important; transform:none !important } .seg-pill{ display:none } .seg.has-pill button.on{ background:#00694A !important } #scrollProg{ display:none } }
+@media (prefers-reduced-motion:reduce){
+  .rv{ opacity:1 !important; transform:none !important }
+  .seg-pill, .nav-item > svg{ transition:none !important; animation:none !important }
+  .toast .tbar{ animation:none; transform:scaleX(0) }
+}
+
 /* ---- 11. ลดการเคลื่อนไหวตามที่ผู้ใช้ตั้งค่าไว้ในเครื่อง ---- */
 @media (prefers-reduced-motion:reduce){
   *, *::before, *::after{ animation-duration:.001ms !important; animation-iteration-count:1 !important;
@@ -1642,6 +1746,7 @@ table.tbl th[aria-sort="descending"]::after{ content:'\25BC'; opacity:1; color:v
   <!-- Topbar -->
   <header class="topbar sticky top-0 z-30 flex items-center gap-3 px-4 md:px-6 py-3 border-b backdrop-blur"
           style="border-color:var(--line);background:color-mix(in srgb,var(--bg) 82%,transparent)">
+    <i id="scrollProg" aria-hidden="true"></i>
     <button class="btn btn-ic btn-ghost" id="btnMenu" aria-label="เปิด/ปิดเมนู" title="เปิด/ปิดเมนู (แป้นลัด m)" aria-controls="sidebar" aria-expanded="true">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
     </button>
@@ -1806,6 +1911,13 @@ table.tbl th[aria-sort="descending"]::after{ content:'\25BC'; opacity:1; color:v
       </div>
     </div>
 
+    <!-- (v4.8) โครงร่างระหว่างโหลดข้อมูลครั้งแรก — แสดงแทนหน้าว่างจนกว่าข้อมูลจะมาถึง -->
+    <div id="skelBoard" aria-hidden="true">
+      <div class="sk-grid"><div class="skel sk-kpi"></div><div class="skel sk-kpi"></div><div class="skel sk-kpi"></div><div class="skel sk-kpi"></div></div>
+      <div class="skel sk-chart"></div>
+      <div class="sk-note">กำลังเตรียมข้อมูล กรุณารอสักครู่…</div>
+    </div>
+
     <!-- แท็บย่อยของเมนูที่ยุบรวมกัน (v3.6) — อยู่นอก .view เพื่อไม่ให้หายตอนหน้าวาดตัวเองใหม่ -->
     <div id="groupTabs" class="hidden"></div>
 
@@ -1837,7 +1949,7 @@ table.tbl th[aria-sort="descending"]::after{ content:'\25BC'; opacity:1; color:v
    ส่วนที่ 1 · ค่าคงที่ และเครื่องมือพื้นฐาน
 ============================================================================ */
 
-var APP_VERSION = '4.7';
+var APP_VERSION = '4.8';
 
 /* โลโก้ Seacon Bangkae ฝังเป็น data URL — ไฟล์เดียวจบ ไม่ต้องแนบรูปแยก
    มี 2 ชุด: ชุดสีเดิมสำหรับพื้นสว่าง/รายงาน และชุดตัวอักษรสีขาวสำหรับพื้นมืด */
@@ -2488,13 +2600,32 @@ function isMergedKey(key){ return mergedGateName(key) !== null; }
 /* ---- Toast (ห้ามใช้ alert เด็ดขาด — alert บล็อกทั้งหน้าและดูไม่เป็นมืออาชีพ) ---- */
 var TOAST_ICON = { ok:'✓', err:'✕', warn:'!', info:'i' };
 function toast(msg, kind, ms){
-  kind = kind||'info';
+  kind = TOAST_ICON[kind] ? kind : 'info';
   var box = $('toasts'); if(!box) return;
+  var dur = ms || (kind==='err' ? 7000 : 3800);
   var t = el('div','toast '+kind);
-  t.innerHTML = '<span class="ti">'+TOAST_ICON[kind]+'</span><div class="flex-1">'+esc(msg)+'</div>';
+  /* (v4.8) ข้อผิดพลาดใช้ role=alert ให้ screen reader อ่านทันที ส่วนอื่นอ่านตามคิว */
+  t.setAttribute('role', kind==='err' ? 'alert' : 'status');
+  t.style.setProperty('--tdur', dur + 'ms');
+  t.innerHTML = '<span class="ti">'+TOAST_ICON[kind]+'</span><div class="flex-1">'+esc(msg)+'</div>'
+              + '<button type="button" class="tx" aria-label="ปิดข้อความ" title="ปิด">×</button><i class="tbar" aria-hidden="true"></i>';
   box.appendChild(t);
-  setTimeout(function(){ t.classList.add('out'); setTimeout(function(){ t.remove(); }, 220); },
-             ms || (kind==='err' ? 7000 : 3800));
+  /* เก็บไว้บนจอไม่เกิน 4 ข้อความ — ข้อความเก่าสุดออกก่อน กันกองล้นจนบังเนื้อหา */
+  var all = box.querySelectorAll('.toast:not(.out)');
+  if(all.length > 4 && all[0]._close) all[0]._close();
+
+  /* นับเวลาถอยหลังแบบหยุดได้: ผู้ใช้ชี้เมาส์ค้างเพื่ออ่านข้อความยาว ๆ แล้วข้อความไม่หายไปกลางคัน */
+  var left = dur, started = Date.now(), timer = null;
+  function close(){
+    if(t._closed) return; t._closed = true; clearTimeout(timer);
+    t.classList.add('out'); setTimeout(function(){ if(t.parentNode) t.remove(); }, 290);
+  }
+  function run(){ started = Date.now(); clearTimeout(timer); timer = setTimeout(close, Math.max(400, left)); }
+  t._close = close;
+  t.addEventListener('mouseenter', function(){ if(t._closed) return; clearTimeout(timer); left -= Date.now() - started; t.classList.add('paused'); });
+  t.addEventListener('mouseleave', function(){ if(t._closed) return; t.classList.remove('paused'); run(); });
+  t.querySelector('.tx').onclick = close;
+  run();
 }
 /* โมดัลต้องเป็น dialog จริง ไม่ใช่แค่ div ที่ลอยอยู่
    ของเดิม: ไม่มี role/aria-modal · ไม่ย้ายโฟกัสเข้ามา (โฟกัสค้างอยู่บนหน้าหลัง)
@@ -2925,6 +3056,9 @@ async function loadData(force, quiet){
     setBusy(btn, true, 'กำลังโหลด…');
     setProgress(true, 'กำลังติดต่อระบบหลังบ้าน…');
     setStatus('กำลังโหลดข้อมูล…','warn');
+    /* (v4.8) โหลดครั้งแรก (ยังไม่มีข้อมูลเลย) แสดงโครงร่างการ์ดแทนกล่อง "ยังไม่ได้โหลดข้อมูล"
+       ผู้ใช้จะเห็นทันทีว่าระบบกำลังทำงานและหน้าจอจะออกมาหน้าตาแบบไหน */
+    if(!before && STATE.view !== 'settings') document.documentElement.classList.add('first-load');
   }
 
   try{
@@ -3072,6 +3206,9 @@ async function loadData(force, quiet){
        (ข้อมูลอยู่ครบใน DATA แล้ว ปัญหาอยู่ที่การแสดงผล) */
     try{
       applyPreset();
+      /* (v4.8) โหลดด้วยมือ = ผู้ใช้กำลังรอดูผล จึงเล่นการ์ดโผล่ใหม่เป็นสัญญาณว่า "ข้อมูลมาแล้ว"
+         การซิงก์เงียบเบื้องหลังไม่เล่น เพราะผู้ใช้อาจกำลังอ่านอยู่ */
+      REVEAL_NEXT = !quiet;
       renderAll();
     }catch(rErr){
       console.error('renderAll ล้มเหลว:', rErr);
@@ -3101,6 +3238,7 @@ async function loadData(force, quiet){
     }
   }finally{
     LOADING = false;
+    document.documentElement.classList.remove('first-load');
     if(quiet) setSyncing(false);
     else { setBusy(btn, false); setProgress(false); }
   }
@@ -4781,6 +4919,7 @@ function chartDefaults(){
   var text = cssVar('--muted') || '#64748b';
   return {
     responsive: true, maintainAspectRatio: false,
+    animation: chartAnimOpts(),
     interaction: { mode:'index', intersect:false },
     plugins: {
       legend: { labels:{ font:{ family:'Sarabun', size:12 }, color:text, usePointStyle:true, pointStyle:'circle', boxWidth:8, padding:14 } },
@@ -10161,6 +10300,7 @@ function needLib(name, label){
 }
 
 async function nodeToCanvas(node, scale){
+  finishAnimations(node);          // (v4.8) ภาพที่ส่งออกต้องไม่ติดสภาพกลางอนิเมชัน
   var restore = bakeStyles(node);
   try{
     return await html2canvas(node, {
@@ -10722,6 +10862,8 @@ function hideSplash(){
     sp.classList.remove('locked');
     LOCKED = false;
     resetIdle();
+    /* (v4.8) การ์ดโผล่ตามจังหวะที่อินโทรจางหาย — ถ้าเล่นตอนวาดจากแคช อนิเมชันจะจบไปใต้ม่านก่อนผู้ใช้เห็น */
+    try{ if(DATA.days.length) revealView(); }catch(e){}
   }, wait);
 }
 
@@ -10744,6 +10886,7 @@ function unlockScreen(){
   sp.classList.remove('locked');
   sp.classList.add('gone');
   resetIdle();
+  try{ if(DATA.days.length) revealView(); }catch(e){}   // (v4.8) กลับจากพักหน้าจอ: การ์ดโผล่ทักทายอีกครั้ง
 }
 
 function resetIdle(){
@@ -11042,6 +11185,7 @@ function goView(name){
     return;
   }
   $('noData').classList.add('hidden');
+  REVEAL_NEXT = true;
   renderCurrent();
   window.scrollTo({ top:0, behavior:'smooth' });
 }
@@ -11109,6 +11253,11 @@ function renderCurrent(){
   }
   try{ updateSecNav(); }catch(e){}
   try{ animateKpis(); }catch(e){}
+  /* (v4.8) เผยการ์ดเฉพาะตอน "เข้าหน้าใหม่" หรือ "เพิ่งโหลดข้อมูล"
+     ไม่เล่นตอนเปลี่ยนตัวกรอง — ผู้ใช้กำลังเทียบตัวเลข การ์ดหายแล้วโผล่ใหม่จะรบกวนสายตา */
+  var rev = REVEAL_NEXT; REVEAL_NEXT = false;
+  if(rev){ try{ revealView(); }catch(e){} }
+  try{ syncSegPills(); }catch(e){}
 }
 
 /* ---------------------------------------------------------------------------
@@ -11326,6 +11475,7 @@ function bindEvents(){
   $('btnMenu').onclick = toggleSidebar;
   $('sideMask').onclick = function(){ closeSidebar(); syncSidebarControls(); };
   if($('btnRail')) $('btnRail').onclick = toggleRail;
+  try{ initMotion(); }catch(e){ console.warn('ตั้งค่าอนิเมชันไม่สำเร็จ', e); }
   try{ initSidebarMode(); }catch(e){ console.warn('ตั้งค่าแถบเมนูไม่สำเร็จ', e); }
   $('modalMask').onclick = function(e){ if(e.target===$('modalMask')) closeModal(); };
 
@@ -11427,8 +11577,9 @@ function onFilterChange(){
     /* (v4.3) อัปเดตแบบ real-time ที่ไม่กระตุก: จำตำแหน่งเลื่อน + ตัวเลข KPI นับจากค่าเดิมไปค่าใหม่ */
     var y = window.scrollY || 0;
     KPI_ANIM = true;
+    CHART_QUICK = true;
     updateFilterSummary();
-    renderAll();
+    try{ renderAll(); } finally { CHART_QUICK = false; }
     try{ window.scrollTo(0, Math.min(y, document.documentElement.scrollHeight)); }catch(e){}
     setLive('done');
   }, 120);
@@ -11441,33 +11592,228 @@ function setLive(state){
   el.className = 'ctx-live done'; el.textContent = '✓ อัปเดตแล้ว';
   LIVE_TIMER = setTimeout(function(){ el.className = 'ctx-live'; el.textContent = ''; }, 1600);
 }
+/* ============================================================================
+   (v4.8) เครื่องยนต์อนิเมชันกลาง
+   กติกาเดียวที่ห้ามละเมิด: "ค่าสุดท้ายบนจอต้องเป็นข้อความเดิมทุกตัวอักษร"
+   ตัวเลขที่นับขึ้นจึงจบด้วยการวางข้อความต้นฉบับกลับ ไม่ใช่ค่าที่คำนวณซ้ำ
+   และก่อนส่งออก/พิมพ์ทุกครั้ง จะเร่งทุกอนิเมชันให้จบทันที (finishAnimations)
+============================================================================ */
+function prefersReduce(){
+  try{ return window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){ return false; }
+}
+var CHART_QUICK = false;     // ระหว่างเปลี่ยนตัวกรองแบบ real-time ใช้อนิเมชันสั้น ไม่หน่วงทีละแท่ง
+function chartAnimOpts(){
+  if(prefersReduce()) return false;
+  if(CHART_QUICK) return { duration:420, easing:'easeOutCubic' };
+  return {
+    duration: 900, easing: 'easeOutQuart',
+    /* แท่ง/จุดทยอยขึ้นจากซ้ายไปขวา (ตามแกนเวลา) ชุดข้อมูลถัดไปตามมาห่างกันเล็กน้อย
+       เพดาน 420ms — กราฟ 365 วันต้องไม่ใช้เวลาวาดหลายวินาที */
+    delay: function(c){
+      if(!c || c.type !== 'data' || c.mode !== 'default') return 0;
+      return Math.min((c.dataIndex||0) * 14, 420) + (c.datasetIndex||0) * 90;
+    }
+  };
+}
+
+/* ---- ตัวเลขนับขึ้น ----
+   รับเฉพาะข้อความที่ "เป็นตัวเลขล้วน" (เช่น 1,234 · 4.0 · -3.5 · 12.5%)
+   ข้อความอย่าง "16:00" หรือ "อา. 9 ส.ค." ไม่นับ เพราะการนับ 0→16 แล้วต่อด้วย ":00" ผิดความหมาย */
+var COUNT_JOBS = [];
+var NUM_RE = /^(-?[\d,]+(?:\.\d+)?)(%?)$/;
+function countTo(node, from, finalText, dur, onDone){
+  var m = NUM_RE.exec(String(finalText).trim());
+  if(!m || !node){ if(onDone) onDone(); return; }
+  var to = parseFloat(m[1].replace(/,/g,''));
+  if(!Number.isFinite(to) || !Number.isFinite(from) || from === to){ node.nodeValue = finalText; if(onDone) onDone(); return; }
+  var dec = (m[1].split('.')[1] || '').length, suf = m[2], t0 = null;
+  var job = { node:node, text:finalText, done:false, cb:onDone };
+  COUNT_JOBS.push(job);
+  function fin(){
+    if(job.done) return; job.done = true;
+    node.nodeValue = finalText;                          // วางข้อความต้นฉบับกลับเสมอ
+    var i = COUNT_JOBS.indexOf(job); if(i >= 0) COUNT_JOBS.splice(i, 1);
+    if(job.cb) try{ job.cb(); }catch(e){}
+  }
+  job.fin = fin;
+  function step(ts){
+    if(job.done) return;
+    if(t0 === null) t0 = ts;
+    var k = Math.min(1, (ts - t0) / dur);
+    var e = k >= 1 ? 1 : 1 - Math.pow(2, -10 * k);       // easeOutExpo — พุ่งเร็วแล้วค่อย ๆ เข้าเป้า
+    if(k >= 1){ fin(); return; }
+    var v = from + (to - from) * e;
+    node.nodeValue = v.toLocaleString('th-TH', { minimumFractionDigits:dec, maximumFractionDigits:dec }) + suf;
+    requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+  /* กันกรณีแท็บถูกพับไว้ (requestAnimationFrame หยุดเดิน) — ครบเวลาแล้วต้องได้ค่าจริงแน่นอน */
+  setTimeout(fin, dur + 400);
+}
+function finishCounts(){ COUNT_JOBS.slice().forEach(function(j){ if(j.fin) j.fin(); }); }
+
+function kpiValueNode(card){
+  var val = card && card.querySelector('.kpi-v');
+  return (val && val.firstChild && val.firstChild.nodeType === 3) ? val.firstChild : null;
+}
+function popDelta(card){
+  card.classList.remove('kpi-pop'); void card.offsetWidth; card.classList.add('kpi-pop');
+  setTimeout(function(){ card.classList.remove('kpi-pop'); }, 600);
+}
+
 var KPI_PREV = Object.create(null), KPI_ANIM = false;
 function animateKpis(){
   var run = KPI_ANIM; KPI_ANIM = false;
-  var reduce = false;
-  try{ reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){}
+  var reduce = prefersReduce();
   document.querySelectorAll('.view.on .kpi').forEach(function(card){
-    var lab = card.querySelector('.kpi-l'), val = card.querySelector('.kpi-v');
-    if(!lab || !val || !val.firstChild || val.firstChild.nodeType !== 3) return;
+    var lab = card.querySelector('.kpi-l'), node = kpiValueNode(card);
+    if(!lab || !node) return;
     var key = STATE.view + '|' + lab.textContent;
-    var txt = val.firstChild.nodeValue.trim();
+    var txt = node.nodeValue.trim();
     var to = parseFloat(txt.replace(/,/g,''));
     var from = KPI_PREV[key];
     KPI_PREV[key] = to;
     if(!run || reduce || !Number.isFinite(to) || !Number.isFinite(from) || from === to) return;
-    var dec = (txt.split('.')[1] || '').length, node = val.firstChild, t0 = null, dur = 520;
     card.classList.remove('kpi-flash'); void card.offsetWidth; card.classList.add('kpi-flash');
-    function step(ts){
-      if(t0 === null) t0 = ts;
-      var k = Math.min(1, (ts - t0) / dur), e = 1 - Math.pow(1 - k, 3);
-      var v = from + (to - from) * e;
-      node.nodeValue = k < 1
-        ? v.toLocaleString('th-TH', { minimumFractionDigits:dec, maximumFractionDigits:dec })
-        : txt;
-      if(k < 1) requestAnimationFrame(step);
-    }
-    requestAnimationFrame(step);
+    countTo(node, from, node.nodeValue, 560, function(){ popDelta(card); });
   });
+}
+
+/* ---- การ์ดโผล่ทีละใบตามลำดับการอ่าน (บนลงล่าง ซ้ายไปขวา) ----
+   ใช้ IntersectionObserver: การ์ดที่อยู่นอกจอจะรอจนเลื่อนมาถึงจึงเล่น
+   ผู้ใช้จึงได้เห็นอนิเมชันของทุกส่วน ไม่ใช่เล่นจบไปแล้วตอนยังมองไม่เห็น */
+var REVEAL_NEXT = false, REVEAL_IO = null;
+function revealTargets(view){
+  var out = [];
+  view.querySelectorAll('.kpi, .card, .insight').forEach(function(n){
+    /* การ์ดซ้อนในการ์ด: เล่นเฉพาะตัวนอก ไม่งั้นเลื่อนซ้อนสองชั้นดูสั่น */
+    var p = n.parentElement && n.parentElement.closest('.rv-host');
+    if(!p) { n.classList.add('rv-host'); out.push(n); }
+  });
+  out.forEach(function(n){ n.classList.remove('rv-host'); });
+  return out;
+}
+function revealOne(n, delay){
+  if(!n.classList.contains('rv') || n.classList.contains('rv-in')) return;
+  n.style.setProperty('--rvd', delay + 'ms');
+  n.classList.add('rv-in');
+  setTimeout(function(){
+    /* กราฟ: เล่นอนิเมชันวาดใหม่ตอนที่ผู้ใช้มองเห็นจริง */
+    n.querySelectorAll('canvas').forEach(function(cv){
+      var ch = STATE.charts[cv.id];
+      if(ch && ch.canvas === cv){ try{ ch.reset(); ch.update(); }catch(e){} }
+    });
+    if(n.classList.contains('kpi')){
+      var node = kpiValueNode(n);
+      if(node) countTo(node, 0, node.nodeValue, 950, function(){ popDelta(n); });
+    }
+    n.querySelectorAll('.kpi').forEach(function(k){
+      var node = kpiValueNode(k);
+      if(node) countTo(node, 0, node.nodeValue, 950, function(){ popDelta(k); });
+    });
+  }, delay);
+  /* ถอดคลาสหลังจบ เพื่อคืน transition เดิม (hover ของ .kpi) และไม่ทิ้ง transform ค้างไว้ */
+  setTimeout(function(){ n.classList.remove('rv','rv-in'); n.style.removeProperty('--rvd'); }, delay + 760);
+}
+function revealView(){
+  var view = document.querySelector('.view.on'); if(!view) return;
+  if(REVEAL_IO){ try{ REVEAL_IO.disconnect(); }catch(e){} REVEAL_IO = null; }
+  if(prefersReduce() || !('IntersectionObserver' in window)) return;
+  var items = revealTargets(view);
+  if(!items.length) return;
+  items.forEach(function(n){ n.classList.add('rv'); });
+  REVEAL_IO = new IntersectionObserver(function(entries){
+    var vis = entries.filter(function(e){ return e.isIntersecting; }).map(function(e){ return e.target; });
+    vis.sort(function(a,b){
+      var ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+      return (Math.round(ra.top/8) - Math.round(rb.top/8)) || (ra.left - rb.left);
+    });
+    vis.forEach(function(n, i){
+      if(REVEAL_IO) REVEAL_IO.unobserve(n);
+      revealOne(n, Math.min(i * 70, 490));
+    });
+  /* threshold 0 = เห็นแม้แค่พิกเซลเดียวก็เล่น — การ์ดตารางที่สูงหลายพันพิกเซล
+     ไม่มีวันมองเห็นถึง 6% ของตัวเองได้ ถ้าตั้งเกณฑ์เป็นสัดส่วนจะค้างล่องหนตลอดไป */
+  }, { rootMargin:'0px 0px -6% 0px', threshold:0 });
+  items.forEach(function(n){ REVEAL_IO.observe(n); });
+}
+/* แสดงทุกอย่างทันที — เรียกก่อนส่งออกภาพ/PDF และก่อนพิมพ์ ภาพที่ได้ต้องไม่ติดสภาพกลางอนิเมชัน */
+function finishAnimations(root){
+  root = root || document;
+  try{
+    root.querySelectorAll('.rv').forEach(function(n){ n.classList.remove('rv','rv-in'); n.style.removeProperty('--rvd'); });
+    finishCounts();
+    Object.keys(STATE.charts).forEach(function(k){
+      var ch = STATE.charts[k];
+      if(ch && ch.canvas && root.contains(ch.canvas)){ try{ ch.stop(); ch.update('none'); }catch(e){} }
+    });
+  }catch(e){}
+}
+
+/* ---- แถบไฮไลต์เลื่อนในกลุ่มปุ่ม .seg ----
+   จำตำแหน่งเดิมของแต่ละกลุ่มไว้ (ระบุกลุ่มด้วยชื่อปุ่มทั้งหมด) เพราะหน้าถูกวาดใหม่ทั้งหน้า
+   ทุกครั้งที่กด — ถ้าไม่จำ แถบจะโผล่ที่ตำแหน่งใหม่ทันทีโดยไม่เห็นการเลื่อน */
+var SEG_POS = Object.create(null);
+function syncSegPills(){
+  if(prefersReduce()) { document.querySelectorAll('.seg.has-pill').forEach(unpillSeg); return; }
+  document.querySelectorAll('#content .seg').forEach(function(seg){
+    var on = seg.querySelector(':scope > button.on');
+    if(!on || !seg.offsetParent){ unpillSeg(seg); return; }
+    var key = [].map.call(seg.querySelectorAll(':scope > button'), function(b){ return b.textContent.trim(); }).join('|');
+    var pill = seg.querySelector(':scope > .seg-pill');
+    var x = on.offsetLeft, w = on.offsetWidth;
+    if(!pill){
+      pill = document.createElement('i'); pill.className = 'seg-pill'; pill.setAttribute('aria-hidden','true');
+      var prev = SEG_POS[key];
+      pill.style.transition = 'none';
+      pill.style.width = (prev ? prev.w : w) + 'px';
+      pill.style.transform = 'translateX(' + (prev ? prev.x : x) + 'px)';
+      seg.insertBefore(pill, seg.firstChild);
+      seg.classList.add('has-pill');
+      void pill.offsetWidth;
+      pill.style.transition = '';
+    }
+    pill.style.width = w + 'px';
+    pill.style.transform = 'translateX(' + x + 'px)';
+    SEG_POS[key] = { x:x, w:w };
+  });
+}
+function unpillSeg(seg){
+  var p = seg.querySelector(':scope > .seg-pill'); if(p) p.remove();
+  seg.classList.remove('has-pill');
+}
+
+/* ---- แถบหัว: เงา + เส้นบอกตำแหน่งการอ่าน ---- */
+var SCROLL_RAF = 0;
+function onScrollFx(){
+  if(SCROLL_RAF) return;
+  SCROLL_RAF = requestAnimationFrame(function(){
+    SCROLL_RAF = 0;
+    var y = window.scrollY || 0, max = document.documentElement.scrollHeight - window.innerHeight;
+    var tb = document.querySelector('.topbar'); if(!tb) return;
+    tb.classList.toggle('is-scrolled', y > 6);
+    /* กระโดดข้ามหลายจอในครั้งเดียว (ปุ่ม ▲▼ · ปุ่ม End · ลากแถบเลื่อน) การ์ดที่ถูกข้ามไป
+       จะไม่เคยตัดกับจอเลย — เผยทันทีทุกใบที่อยู่เหนือขอบล่างของจอ ไม่ให้เหลือช่องว่างค้าง */
+    if(REVEAL_IO){
+      var vh = window.innerHeight;
+      document.querySelectorAll('.view.on .rv:not(.rv-in)').forEach(function(n){
+        if(n.getBoundingClientRect().top < vh){ try{ REVEAL_IO.unobserve(n); }catch(e){} revealOne(n, 0); }
+      });
+    }
+    var sp = $('scrollProg'); if(sp) sp.style.transform = 'scaleX(' + (max > 0 ? Math.min(1, y / max) : 0).toFixed(4) + ')';
+  });
+}
+function initMotion(){
+  window.addEventListener('scroll', onScrollFx, { passive:true });
+  window.addEventListener('resize', function(){ clearTimeout(initMotion._t); initMotion._t = setTimeout(syncSegPills, 120); });
+  /* กดปุ่มในกลุ่ม .seg — บางจุดสลับคลาส .on เองโดยไม่วาดหน้าใหม่ จึงต้องตามไปเลื่อนแถบทุกครั้ง */
+  document.addEventListener('click', function(e){
+    if(e.target && e.target.closest && e.target.closest('.seg')){
+      requestAnimationFrame(syncSegPills); setTimeout(syncSegPills, 60);
+    }
+  }, true);
+  window.addEventListener('beforeprint', function(){ finishAnimations(document); });
+  onScrollFx();
 }
 
 function syncThemeIcons(){
