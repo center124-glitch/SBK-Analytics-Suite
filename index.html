@@ -1,4 +1,17 @@
 <!DOCTYPE html>
+<!--
+  SBK Analytics Suite — ระบบวิเคราะห์ยอดลูกค้าและยานพาหนะเข้า–ออก ศูนย์การค้าซีคอนบางแค
+  หลังบ้าน: Code_v23.gs (Google Apps Script) · ใช้ร่วมกับ Code_v22.gs ได้ (ฟีเจอร์ parserVersion จะไม่ทำงาน)
+
+  ประวัติเวอร์ชัน
+   v35 (4.9) — ตรวจทาน logic + error handling: ล้างข้อมูลของไฟล์ที่ถูกลบจาก Drive ออกจากแคช ·
+               อ่านไฟล์ใหม่เมื่อหลังบ้านเปลี่ยนรุ่นตัวแกะไฟล์ · ตรวจชนิดค่าตั้งค่าที่จำไว้ (กันแอปเปิดไม่ขึ้น) ·
+               พักหน้าจอไม่ปิดโมดัล/ไม่ล็อกระหว่างโหลด-ส่งออก · เพิ่ม "ปรับวันหยุดเอง" ในหน้าตั้งค่า
+   v34 (4.8) — อนิเมชันและ micro-interaction ชุดใหม่ (การ์ดโผล่ ตัวเลขนับ กราฟวาด แถบไฮไลต์ toast โครงร่างโหลด)
+   v33 (4.7) — แถบเมนูข้าง 3 สถานะ (เต็ม/ไอคอน/ซ่อน) · แก้ปุ่มเมนูหายที่จอ 1024px · ตารางสรุปตัวชี้วัดในรายงานหน้า 5
+   v32 (4.6) — แก้ error ในหน้าพรีวิว (Invalid URL) · ตัดช่องลงนามรับรองรายงาน
+   v31 (4.5) — ตรวจทาน logic รอบใหญ่: JSONP ค้าง · ตัวเลขเป็นข้อความ · เทียบเดือนแบบช่วงวันเดียวกัน
+-->
 <html lang="th" class="scroll-smooth">
 <head>
 <meta charset="UTF-8">
@@ -1608,6 +1621,14 @@ html.first-load #noData, html.first-load .view, html.first-load #groupTabs{ disp
   .toast .tbar{ animation:none; transform:scaleX(0) }
 }
 
+/* ---- (v4.9) การ์ดปรับวันหยุดเอง ----
+   ใช้คลาสของตัวเอง เพราะ Tailwind ที่ฝังในไฟล์ไม่มีคลาสแบบกำหนดค่าเอง (grid-cols-[...])
+   จอเล็ก: เรียงลงทีละแถว · จอกว้าง: วันที่ | ชื่อ | ปุ่ม ในแถวเดียว */
+.hol-form{ display:grid; gap:12px; grid-template-columns:minmax(0,1fr); align-items:end }
+@media (min-width:768px){ .hol-form{ grid-template-columns:200px minmax(0,1fr) auto } }
+/* ชื่อวันหยุดขึ้นบรรทัดใหม่เองเมื่อแถวแคบ ไม่บีบจนเหลือคำละบรรทัด */
+.hol-n{ flex:1 1 180px; min-width:0 }
+
 /* ---- 11. ลดการเคลื่อนไหวตามที่ผู้ใช้ตั้งค่าไว้ในเครื่อง ---- */
 @media (prefers-reduced-motion:reduce){
   *, *::before, *::after{ animation-duration:.001ms !important; animation-iteration-count:1 !important;
@@ -1949,7 +1970,7 @@ html.first-load #noData, html.first-load .view, html.first-load #groupTabs{ disp
    ส่วนที่ 1 · ค่าคงที่ และเครื่องมือพื้นฐาน
 ============================================================================ */
 
-var APP_VERSION = '4.8';
+var APP_VERSION = '4.9';
 
 /* โลโก้ Seacon Bangkae ฝังเป็น data URL — ไฟล์เดียวจบ ไม่ต้องแนบรูปแยก
    มี 2 ชุด: ชุดสีเดิมสำหรับพื้นสว่าง/รายงาน และชุดตัวอักษรสีขาวสำหรับพื้นมืด */
@@ -2348,6 +2369,18 @@ function daysBetween(a,b){
 function isHoliday(iso){ return !!TH_HOLIDAYS[iso]; }
 /* ขอบเขตปีที่ตารางวันหยุดครอบคลุม — ใช้เตือนผู้ใช้เมื่อข้อมูลเลยช่วงนี้ไปแล้ว
    เพราะตัวกรอง "วันหยุดนักขัตฤกษ์" และตัวคูณวันหยุดในการพยากรณ์จะไม่ทำงาน */
+/* (v4.9) วันหยุดที่ผู้ใช้ปรับเอง — วันหยุดพิเศษตามมติ ครม. มักประกาศกะทันหัน (บางครั้งล่วงหน้าไม่กี่สัปดาห์)
+   และวันชดเชยบางวันในตารางปีหน้าเป็นค่าประมาณการก่อนมีประกาศทางการ
+   ถ้าแก้ได้แค่ในโค้ด หน้าจะจัดวันนั้นเป็น "วันธรรมดา" ทำให้ค่าเฉลี่ยจันทร์–ศุกร์และการเทียบปีก่อนเพี้ยน
+   เก็บตารางต้นฉบับไว้ชุดหนึ่ง แล้วประกอบตารางใช้งาน = ต้นฉบับ − ที่ยกเลิก + ที่เพิ่ม ทุกครั้งที่ตั้งค่าเปลี่ยน */
+var TH_HOLIDAYS_BASE = Object.assign({}, TH_HOLIDAYS);
+function applyCustomHolidays(){
+  var t = Object.assign({}, TH_HOLIDAYS_BASE);
+  (CFG.holOff || []).forEach(function(d){ delete t[d]; });
+  (CFG.holAdd || []).forEach(function(h){ if(h && isIso(h.d)) t[h.d] = String(h.n || 'วันหยุดพิเศษ'); });
+  Object.keys(TH_HOLIDAYS).forEach(function(k){ delete TH_HOLIDAYS[k]; });
+  Object.assign(TH_HOLIDAYS, t);
+}
 var HOLIDAY_YEARS = (function(){
   var ys = Object.keys(TH_HOLIDAYS).map(function(k){ return +k.slice(0,4); }).filter(Number.isFinite);
   return ys.length ? { from:Math.min.apply(null,ys), to:Math.max.apply(null,ys) } : { from:0, to:0 };
@@ -2716,6 +2749,8 @@ var CFG = {
   showValues: true,                    // (v4.1) แสดงตัวเลขบนกราฟ — สลับได้จากแถบบริบท
   iconUrl: '',                         // URL เต็มของไอคอนแอป (ใช้เมื่ออัปโหลดไฟล์คู่ HTML ไม่ได้)
   refreshMin: 0,                       // 0 = ไม่รีเฟรชอัตโนมัติ
+  holAdd: [],                          // (v4.9) วันหยุดพิเศษที่ผู้ใช้เพิ่มเอง [{ d:'YYYY-MM-DD', n:'ชื่อ' }]
+  holOff: [],                          // (v4.9) วันหยุดในตารางที่ผู้ใช้ยกเลิก ['YYYY-MM-DD']
 
   /* ---- หน้าความหนาแน่น (v3.6) ----
      densBase = "ยอดตั้งต้น" ที่ยกมาจากช่วงก่อน 11:00 · null = ให้ระบบคำนวณเอง
@@ -2733,15 +2768,50 @@ var LEGACY_URLS = [
   'https://script.google.com/macros/s/AKfycbyolFbVe6DV2fo-qimpV5wUdVEJL8Y72y7jlnpUjMLegjMOzoRn4aBraDKBeOSWFoZcUA/exec',
   'https://script.google.com/macros/s/AKfycbxSWmo3rkal6KFfX5nho4lWsA84HMI1ojxcq6n7zTMxHnOpJ7OiyS5e2RB7KRL-Tk9N/exec'
 ];
+/* (v4.9) ตรวจชนิดของค่าที่จำไว้ทีละช่องก่อนใช้
+   เดิมคัดลอกทุกค่าตรง ๆ — ค่าที่เพี้ยน (เบราว์เซอร์เสีย/แก้มือ/ไฟล์รุ่นเก่าเขียนรูปแบบอื่นไว้)
+   เช่น gateMergeOff เป็นข้อความแทนรายการ ทำให้ buildModel โยน error และ "ทั้งแอปเปิดไม่ขึ้น"
+   ตอนนี้ค่าที่ชนิดไม่ตรงกับค่าเริ่มต้นจะถูกทิ้ง ใช้ค่าเริ่มต้นแทนเฉพาะช่องนั้น */
+function cfgValueOk(k, v, def){
+  if(v === undefined) return false;
+  if(Array.isArray(def)) return Array.isArray(v);
+  if(def === null) return true;
+  if(typeof def === 'boolean') return typeof v === 'boolean';
+  if(typeof def === 'number') return typeof v === 'number' && isFinite(v) && v >= 0 && v <= 1440;
+  if(typeof def === 'string'){
+    if(typeof v !== 'string') return false;
+    if(k === 'transport') return v === 'auto' || v === 'fetch' || v === 'jsonp';
+    return true;
+  }
+  if(typeof def === 'object') return v !== null && typeof v === 'object' && !Array.isArray(v);
+  return false;
+}
 (function loadCfg(){
   try{
     var raw = JSON.parse(localStorage.getItem(CFG_KEY));
     if(raw && typeof raw==='object') Object.keys(CFG).forEach(function(k){
-      if(raw[k]!==undefined) CFG[k]=raw[k];
+      if(cfgValueOk(k, raw[k], CFG[k])) CFG[k]=raw[k];
     });
+    /* ระดับย่อยของค่าความหนาแน่น: ต้องเป็นตัวเลข ≥ 0 หรือ null เท่านั้น */
+    ['densBase','densZone'].forEach(function(key){
+      var o = CFG[key] || {}; var clean = { p:null, c:null };
+      ['p','c'].forEach(function(t){
+        var v = o[t];
+        if(key === 'densBase') clean[t] = (typeof v === 'number' && isFinite(v) && v >= 0) ? v : null;
+        else clean[t] = (v && typeof v === 'object' && isFinite(v.mid) && isFinite(v.high) && +v.mid >= 0 && +v.high > +v.mid) ? { mid:+v.mid, high:+v.high } : null;
+      });
+      CFG[key] = clean;
+    });
+    CFG.gateMergeOff = CFG.gateMergeOff.filter(function(x){ return typeof x === 'string'; });
+    /* กติกาจับคู่ประตูของผู้ใช้: ต้องมี id ชื่อ และรายการคำค้น (match) — รูปแบบเดียวกับที่ mergeGate บันทึก */
+    CFG.gateMerge = CFG.gateMerge.filter(function(r){ return r && typeof r === 'object' && typeof r.id === 'string' && typeof r.name === 'string' && Array.isArray(r.match); });
+    /* ต้องเป็นวันที่ที่มีอยู่จริง — รูปแบบ ISO อย่างเดียวยังยอมรับ 30 ก.พ. ได้ */
+    CFG.holAdd = CFG.holAdd.filter(function(h){ return h && isIso(h.d) && !!toDate(h.d) && typeof h.n === 'string'; });
+    CFG.holOff = CFG.holOff.filter(function(d){ return isIso(d) && !!toDate(d); });
     if(!CFG.url || LEGACY_URLS.indexOf(CFG.url) >= 0){ CFG.url = DEFAULT_URL; saveCfg(); }
 
   }catch(e){ /* ค่าเสีย = ใช้ค่าเริ่มต้น ไม่ต้องรบกวนผู้ใช้ */ }
+  try{ applyCustomHolidays(); }catch(e){}
 })();
 function saveCfg(){ try{ localStorage.setItem(CFG_KEY, JSON.stringify(CFG)); }catch(e){} }
 
@@ -3080,10 +3150,32 @@ async function loadData(force, quiet){
     var cacheMap = {};
     cached.forEach(function(c){ cacheMap[c.id] = c; });
 
+    /* (v4.9) ไฟล์ที่ถูกลบ/ย้ายออกจากโฟลเดอร์ Drive แล้ว ต้องเอาออกจากแคชในเครื่องด้วย
+       เดิมแคชเก็บไว้ตลอดไป: ผู้ใช้อัปโหลดไฟล์ฉบับแก้ไขแล้วลบฉบับเก่า → ยอดฉบับเก่ายังค้างบนจอ
+       (และถ้าเป็นเดือนเดียวกันจะกลายเป็น "วันซ้ำ") โดยไม่มีทางล้างเองนอกจากกดล้างแคช
+       ตัดเฉพาะเมื่อรายชื่อไฟล์ครบ (ไม่ truncated) — ถ้าหลังบ้านตัดเดือนเก่าทิ้งเพราะเกินเพดาน
+       ไฟล์เหล่านั้นยังอยู่ในโฟลเดอร์จริง จึงคงข้อมูลเดิมในเครื่องไว้ */
+    if(!man.truncated){
+      var liveIds = Object.create(null);
+      DATA.files.forEach(function(f){ if(f && f.id) liveIds[f.id] = true; });
+      var goneIds = Object.keys(cacheMap).filter(function(id){ return !liveIds[id]; });
+      if(goneIds.length){
+        var goneNames = goneIds.map(function(id){ return (cacheMap[id] && cacheMap[id].name) || id; });
+        goneIds.forEach(function(id){ delete cacheMap[id]; });
+        await Promise.all(goneIds.map(function(id){ return DB.del(id); }));
+        toast('นำข้อมูลของไฟล์ที่ไม่อยู่ในโฟลเดอร์แล้วออก ' + goneIds.length + ' ไฟล์ (เช่น ' + goneNames[0] + ')', 'info', 9000);
+      }
+    }
+
+    /* (v4.9) รุ่นของตัวแกะไฟล์ฝั่งหลังบ้าน — ถ้าหลังบ้านแก้วิธีอ่านไฟล์ (PARSER_VERSION เปลี่ยน)
+       ข้อมูลในเครื่องที่แกะด้วยรุ่นเก่าต้องอ่านใหม่ แม้ไฟล์ต้นทางไม่ได้ถูกแก้ (mtime เท่าเดิม)
+       หลังบ้านรุ่นเก่าไม่ส่งค่านี้ → PV เป็น null → ทำงานเหมือนเดิมทุกประการ */
+    var PV = (typeof man.parserVersion === 'number' && isFinite(man.parserVersion)) ? man.parserVersion : null;
+
     var need = DATA.files.filter(function(f){
       if(f.skip) return false;
       var c = cacheMap[f.id];
-      return !c || c.mtime !== f.mtime;
+      return !c || c.mtime !== f.mtime || (PV !== null && c.pv !== PV);
     });
 
     /* จัดลำดับให้ "เดือนใหม่สุดมาก่อน" เสมอ
@@ -3137,7 +3229,7 @@ async function loadData(force, quiet){
           return;
         }
 
-        cacheMap[fr.id] = { id:fr.id, name:fr.name, mtime:fr.mtime, days:days };
+        cacheMap[fr.id] = { id:fr.id, name:fr.name, mtime:fr.mtime, days:days, pv:PV };
         writes.push(DB.put(cacheMap[fr.id]));
       });
 
@@ -3258,7 +3350,9 @@ function setSyncing(on){
 /* ============================================================================
    ส่วนที่ 7 · สร้างโมเดลข้อมูล (normalize + index)
 ============================================================================ */
+var LAST_RECS = null;   // (v4.9) ชุดไฟล์ล่าสุดที่ใช้สร้างโมเดล — ไว้สร้างใหม่เมื่อเปลี่ยนกติกา (ประตู/วันหยุด)
 function buildModel(fileRecs){
+  LAST_RECS = fileRecs;
   /* ใช้ Object.create(null) แทน {} สำหรับทุกที่ที่เอา "ข้อความจากไฟล์" มาเป็นคีย์
      ออบเจกต์ปกติมีคุณสมบัติติดตัวมาจาก prototype อยู่แล้ว (constructor, __proto__, toString)
      ถ้าบังเอิญมีชื่อประตูหรือคีย์ที่ normalize แล้วตรงกับชื่อพวกนั้น
@@ -3612,10 +3706,13 @@ function unmergeGate(id){
 
 /* สร้างโมเดลใหม่จากแคชในเครื่อง โดยไม่ต้องดาวน์โหลดใหม่
    ใช้เมื่อกติกาการรวมประตูเปลี่ยน ซึ่งกระทบแค่วิธีตีความข้อมูล ไม่ใช่ตัวข้อมูล */
-async function rebuildFromCache(msg){
+async function rebuildFromCache(msg, errLabel){
   try{
     resetGateMergeCache();
     var cached = await DB.getAll();
+    /* (v4.9) เบราว์เซอร์ที่เก็บข้อมูลถาวรไม่ได้ (โหมดส่วนตัว) แคชจะว่างเสมอ
+       ใช้ชุดไฟล์ที่อยู่ในหน่วยความจำของรอบนี้แทน ไม่งั้นปรับกติกาแล้วไม่มีผลจนกว่าจะโหลดใหม่ */
+    if(!cached.length && LAST_RECS && LAST_RECS.length) cached = LAST_RECS;
     if(!cached.length){ toast('ไม่มีข้อมูลในเครื่อง — กดโหลดข้อมูลก่อน','warn'); return; }
     buildModel(cached);
     applyPreset();
@@ -3623,7 +3720,7 @@ async function rebuildFromCache(msg){
     if(msg) toast(msg, 'ok', 5000);
   }catch(e){
     console.error(e);
-    toast('ปรับกติกาการรวมประตูไม่สำเร็จ: '+(e.message||e), 'err');
+    toast((errLabel || 'ปรับกติกาการรวมประตูไม่สำเร็จ') + ': '+(e.message||e), 'err');
   }
 }
 
@@ -9062,6 +9159,8 @@ function renderSettings(){
         + '</div>'
         + '</div>')
 
+    + '<div class="mt-4" id="holEditorHost">' + holidayEditorHtml() + '</div>'
+
     + '<div class="mt-4">'
     + card('ข้อมูลในเครื่อง', 'ระบบเก็บข้อมูลที่โหลดแล้วไว้ในเบราว์เซอร์ (IndexedDB) เพื่อให้เปิดครั้งต่อไปเร็วขึ้น',
         '<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">'
@@ -9117,6 +9216,93 @@ function renderSettings(){
     + '</div>';
 
   bindSettings();
+  try{ bindHolidayEditor(); }catch(e){ console.warn('ตั้งค่าวันหยุดไม่สำเร็จ', e); }
+}
+
+/* ---------------------------------------------------------------------------
+   (v4.9) ปรับวันหยุดเอง — เพิ่มวันหยุดพิเศษ / ยกเลิกวันหยุดในตาราง
+   ผลกระทบ: ตัวกรองประเภทวัน · ค่าเฉลี่ยจันทร์–ศุกร์ · ป้ายวันหยุด · การเทียบปีก่อน · รายงาน
+--------------------------------------------------------------------------- */
+function holidayEditorHtml(){
+  var rows = [];
+  (CFG.holAdd || []).forEach(function(h){ rows.push({ d:h.d, kind:'add', n:h.n }); });
+  (CFG.holOff || []).forEach(function(d){ rows.push({ d:d, kind:'off', n:TH_HOLIDAYS_BASE[d] || '' }); });
+  rows.sort(function(a,b){ return a.d < b.d ? -1 : 1; });
+  var list = rows.length
+    ? '<div class="space-y-1.5 mt-3">' + rows.map(function(r){
+        return '<div class="flex items-center gap-2 flex-wrap rounded-xl px-3 py-2" style="background:var(--surface-2)">'
+          + '<span class="chip ' + (r.kind==='add' ? 'chip-w' : '') + '" style="' + (r.kind==='off' ? 'background:var(--surface);border:1px solid var(--line)' : '') + '">'
+          +   (r.kind==='add' ? '+ เพิ่มวันหยุด' : '− ยกเลิกวันหยุด') + '</span>'
+          + '<b class="text-[13px]">' + esc(thDateDow(r.d)) + '</b>'
+          + '<span class="text-[12.5px] hol-n" style="color:var(--muted)">' + esc(r.n || '') + '</span>'
+          + '<button type="button" class="btn btn-sm" data-hol-del="' + esc(r.kind + '|' + r.d) + '" aria-label="ลบรายการ ' + esc(thDate(r.d,'medium')) + '">ลบรายการ</button>'
+          + '</div>';
+      }).join('') + '</div>'
+    : '<div class="text-[12.5px] mt-3" style="color:var(--muted)">ยังไม่มีการปรับ — ระบบใช้ตารางวันหยุดราชการ พ.ศ. '
+      + (HOLIDAY_YEARS.from + 543) + '–' + (HOLIDAY_YEARS.to + 543) + ' ตามที่ฝังไว้</div>';
+  return card('ปรับวันหยุดเอง', 'เพิ่มวันหยุดพิเศษตามมติ ครม. หรือยกเลิกวันหยุดในตารางที่ประกาศเปลี่ยนแปลง — มีผลกับทุกหน้าและรายงานทันที',
+      '<div class="hol-form">'
+    +   '<div><label class="lb" for="holDate">วันที่</label><input type="date" class="inp w-full" id="holDate"></div>'
+    +   '<div><label class="lb" for="holName">ชื่อวันหยุด (สำหรับเพิ่ม)</label><input class="inp w-full" id="holName" maxlength="60" placeholder="เช่น วันหยุดพิเศษตามมติ ครม."></div>'
+    +   '<div class="flex flex-wrap gap-2 min-w-0">'
+    +     '<button type="button" class="btn btn-primary" id="holAddBtn">เพิ่มเป็นวันหยุด</button>'
+    +     '<button type="button" class="btn" id="holOffBtn">ยกเลิกวันหยุดวันนี้</button>'
+    +   '</div>'
+    + '</div>'
+    + '<div id="holMsg" class="text-[12px] mt-2" role="status" style="color:var(--err)"></div>'
+    + list
+    + '<div class="text-[11.5px] mt-3" style="color:var(--muted)">หมายเหตุ: ตารางปี 2570 อ้างอิงปฏิทินที่เผยแพร่ล่วงหน้า บางวัน (เช่น ชดเชยวันอาสาฬหบูชา 20 ก.ค. 2570) '
+    +   'ยังต้องรอประกาศทางการ หากประกาศจริงต่างไป ให้ปรับที่นี่ · การตั้งค่าเก็บไว้ในเบราว์เซอร์เครื่องนี้</div>');
+}
+function bindHolidayEditor(){
+  var host = $('holEditorHost'); if(!host) return;
+  function msg(t){ var m = $('holMsg'); if(m) m.textContent = t || ''; }
+  var BUSY = false;
+  async function commit(okText, btn){
+    if(BUSY) return; BUSY = true;                 // กันกดซ้ำระหว่างคำนวณใหม่ (เพิ่มรายการซ้ำ)
+    if(btn) setBusy(btn, true, 'กำลังปรับ…');
+    try{
+      saveCfg();
+      applyCustomHolidays();
+      if(LAST_RECS && LAST_RECS.length){
+        /* สร้างโมเดลใหม่ เพราะสถานะ "วันหยุด" ของแต่ละวันถูกคำนวณครั้งเดียวตอนสร้างโมเดล
+           (renderAll จะวาดหน้าตั้งค่ารวมการ์ดนี้ใหม่ให้เอง) */
+        await rebuildFromCache(okText, 'ปรับวันหยุดไม่สำเร็จ');
+      }else toast(okText, 'ok');
+    }catch(e){
+      toast('ปรับวันหยุดไม่สำเร็จ: ' + (e.message || e), 'err');
+    }finally{
+      BUSY = false;
+      var h = $('holEditorHost');
+      if(h && (!btn || document.body.contains(btn))){ h.innerHTML = holidayEditorHtml(); bindHolidayEditor(); }
+    }
+  }
+  var add = $('holAddBtn'), off = $('holOffBtn');
+  if(add) add.onclick = function(){
+    var d = ($('holDate').value || '').trim(), n = ($('holName').value || '').trim();
+    if(!isIso(d) || !toDate(d)){ msg('กรุณาเลือกวันที่ให้ถูกต้อง'); return; }
+    if(TH_HOLIDAYS[d]){ msg('วันที่ ' + thDate(d,'medium') + ' เป็นวันหยุดอยู่แล้ว (' + TH_HOLIDAYS[d] + ')'); return; }
+    if(!n) n = 'วันหยุดพิเศษ';
+    CFG.holOff = CFG.holOff.filter(function(x){ return x !== d; });      // เคยยกเลิกไว้ = คืนสถานะวันหยุด
+    if(!TH_HOLIDAYS_BASE[d]) CFG.holAdd.push({ d:d, n:n });
+    commit('เพิ่มวันหยุด ' + thDate(d,'medium') + ' แล้ว — ปรับตัวเลขทุกหน้าเรียบร้อย', add);
+  };
+  if(off) off.onclick = function(){
+    var d = ($('holDate').value || '').trim();
+    if(!isIso(d) || !toDate(d)){ msg('กรุณาเลือกวันที่ให้ถูกต้อง'); return; }
+    if(!TH_HOLIDAYS[d]){ msg('วันที่ ' + thDate(d,'medium') + ' ไม่ได้เป็นวันหยุดในระบบ — ไม่มีอะไรต้องยกเลิก'); return; }
+    CFG.holAdd = CFG.holAdd.filter(function(h){ return h.d !== d; });
+    if(TH_HOLIDAYS_BASE[d] && CFG.holOff.indexOf(d) < 0) CFG.holOff.push(d);
+    commit('ยกเลิกวันหยุด ' + thDate(d,'medium') + ' แล้ว — ปรับตัวเลขทุกหน้าเรียบร้อย', off);
+  };
+  host.querySelectorAll('[data-hol-del]').forEach(function(b){
+    b.onclick = function(){
+      var v = b.getAttribute('data-hol-del').split('|'), kind = v[0], d = v[1];
+      if(kind === 'add') CFG.holAdd = CFG.holAdd.filter(function(h){ return h.d !== d; });
+      else CFG.holOff = CFG.holOff.filter(function(x){ return x !== d; });
+      commit('ลบรายการปรับวันหยุด ' + thDate(d,'medium') + ' แล้ว', b);
+    };
+  });
 }
 function statBox(label, value){
   return '<div class="rounded-xl p-3" style="background:var(--surface-2)">'
@@ -10868,16 +11054,25 @@ function hideSplash(){
 }
 
 /* แสดงม่านพักหน้าจอ — ต่างจากอินโทรตรงที่ไม่มีแถบวิ่ง และมีปุ่มกลับเข้าโปรแกรม */
+var LOCK_FOCUS = null;
 function lockScreen(){
   var sp = $('splash'); if(!sp || LOCKED) return;
   if(idleMinutes() <= 0) return;
+  /* (v4.9) ห้ามพักหน้าจอระหว่างโหลดข้อมูลหรือกำลังสร้างไฟล์ส่งออก (มีปุ่มที่กำลังหมุนอยู่)
+     ผู้ใช้กำลังรอผลอยู่หน้าจอ ไม่ได้ทิ้งเครื่องไป — เลื่อนไปนับใหม่อีกรอบแทน */
+  if(LOADING || document.querySelector('button[disabled] .spin')){ resetIdle(); return; }
   LOCKED = true;
   sp.classList.add('locked');
   sp.classList.remove('gone');
-  /* ปิดดรอปดาวน์/โมดัลที่ค้างอยู่ ไม่งั้นมันจะลอยทับม่านเพราะ z-index สูงกว่า
-     แล้วข้อมูลบางส่วนจะยังโผล่ออกมาให้เห็น */
+  /* ปิดดรอปดาวน์ประตูที่ค้างอยู่ (ไม่มีข้อมูลที่ผู้ใช้กรอก)
+     (v4.9) แต่ "ไม่ปิดหน้าต่างโมดัล" แล้ว — เดิมปิดทิ้ง ข้อความที่พิมพ์ค้างไว้ในโมดัลหายทั้งหมด
+     ม่านอยู่ชั้นบนสุด (z-index 300 > โมดัล 100) จึงปิดบังโมดัลได้โดยไม่ต้องปิดมัน
+     ถอดโฟกัสออกจากช่องกรอกด้วย กันแป้นที่กดเพื่อปลดม่านไปพิมพ์ทับข้อความเดิม */
   try{ cleanupGateSelects(); }catch(e){}
-  try{ closeModal(); }catch(e){}
+  try{
+    var ae = document.activeElement;
+    if(ae && ae !== document.body && $('modalMask').contains(ae)){ LOCK_FOCUS = ae; ae.blur(); }
+  }catch(e){}
 }
 
 function unlockScreen(){
@@ -10886,7 +11081,10 @@ function unlockScreen(){
   sp.classList.remove('locked');
   sp.classList.add('gone');
   resetIdle();
-  try{ if(DATA.days.length) revealView(); }catch(e){}   // (v4.8) กลับจากพักหน้าจอ: การ์ดโผล่ทักทายอีกครั้ง
+  /* คืนโฟกัสให้ช่องกรอกในโมดัลที่ค้างไว้ก่อนพักหน้าจอ */
+  if(LOCK_FOCUS){ var f = LOCK_FOCUS; LOCK_FOCUS = null; setTimeout(function(){ try{ if(document.body.contains(f)) f.focus(); }catch(e){} }, 60); }
+  /* (v4.8) กลับจากพักหน้าจอ: การ์ดโผล่ทักทายอีกครั้ง — ยกเว้นตอนมีโมดัลเปิดค้าง (ผู้ใช้กำลังทำงานในโมดัล) */
+  try{ if(DATA.days.length && !$('modalMask').classList.contains('on')) revealView(); }catch(e){}
 }
 
 function resetIdle(){
